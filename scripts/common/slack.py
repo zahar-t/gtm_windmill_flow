@@ -1,12 +1,14 @@
 """Slack webhook notifications — smoke-safe.
 
 All functions return False (no-op) when SLACK_WEBHOOK_URL is missing.
-Uses common/http.post_json — never raises.
+Post once per call. Retrying an ambiguous webhook response can duplicate an alert.
 """
 from __future__ import annotations
 
+import httpx
+
 from scripts.common import config
-from scripts.common.http import post_json
+from scripts.common.http import TIMEOUT_DEFAULT
 
 
 def post(text: str, *, blocks: list | None = None) -> bool:
@@ -21,8 +23,9 @@ def post(text: str, *, blocks: list | None = None) -> bool:
         payload: dict = {"text": text}
         if blocks:
             payload["blocks"] = blocks
-        result = post_json(config.SLACK_WEBHOOK_URL, json=payload)
-        return result is not None
+        # Incoming webhooks acknowledge a message with plain text, not JSON.
+        response = httpx.post(config.SLACK_WEBHOOK_URL, json=payload, timeout=TIMEOUT_DEFAULT)
+        return response.status_code == 200 and response.text.strip() == "ok"
     except Exception:
         return False
 

@@ -1,6 +1,6 @@
 """crm/dedup.py — Suppress leads we must not contact.
 
-Runs BEFORE enrich/score/personalize and marks lead["_skip"]=True for two
+Preserves upstream exclusions and marks lead["_skip"]=True for two
 reasons:
   1. RECENCY — contacted < 30 days ago (don't double-tap an active sequence).
   2. SUPPRESSION (permanent) — the lead's terminal outcome is in
@@ -9,14 +9,14 @@ reasons:
      check would happily email them again. Outcome-based suppression closes
      that — a reply/bounce/unsub is forever, not 30 days.
 
-Keyless/no-creds → pass all leads through with _skip=False (no DB call).
+Without credentials, pass eligible leads through without a DB call.
 """
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from scripts.common import config, log, node
+from scripts.common import config, log, node, outreach
 
 _30_DAYS = timedelta(days=30)
 
@@ -44,10 +44,10 @@ def main(leads: list[dict] | None = None) -> list[dict]:
     """Check each lead (by email) against Supabase leads.last_contacted_at.
 
     Marks lead["_skip"] = True when the lead was contacted less than 30 days
-    ago. Sets _skip = False for all others (new, stale, or emailless).
+    ago. Preserves prior exclusions, even without an email or CRM.
 
     Returns the full list (unchanged except for _skip and optionally id).
-    No creds → _skip=False for all, no network call.
+    No credentials means no network call.
     """
     if leads is None:
         leads = []
@@ -58,6 +58,11 @@ def main(leads: list[dict] | None = None) -> list[dict]:
     no_creds = not (config.SUPABASE_URL and config.SUPABASE_KEY)
 
     for lead in leads:
+        # An absent CRM match must never undo a prior quarantine or suppression.
+        if outreach.blocked(lead):
+            lead["_skip"] = True
+            skipped += 1
+            continue
         email = lead.get("email")
 
         # No CRM or no email to match on → pass through here. Safe only because the

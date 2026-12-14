@@ -1,64 +1,40 @@
-"""crm/handoff.py — Channel-aware post-send handoff to Slack.
-
-For investor_intro leads (hot/warm, sequence A or B): fire a warm-intro ask
-to Slack via slack.post_intro_request(). These skip cold email (enforced in
-send.py), so the Slack message IS the action for the operator.
-
-For email-channel hot leads (sequence A): fire slack.post_review() as before,
-gated on channel != 'investor_intro' to avoid double-Slacking.
-
-Keyless (no SLACK_WEBHOOK_URL) -> no-op. Returns leads unchanged.
-
-Node-envelope note: wire as current-style main(leads)->leads; Step 3 adds
-gate/dead_letter for failed Slack posts.
-"""
+"""Send actionable investor requests and hot email reviews to Slack."""
 from __future__ import annotations
 
-from scripts.common import config, log, slack
+from scripts.common import log, outreach, slack
+
+
+def action_for(lead: dict) -> str | None:
+    """Choose one handoff without calling Slack or changing the lead."""
+    if outreach.blocked(lead):
+        return None
+    channel = lead.get("channel")
+    stage = lead.get("stage")
+    sequence = lead.get("sequence")
+    if channel == "investor_intro" and stage in ("hot", "warm") and sequence in ("A", "B"):
+        return "intro_requests"
+    if channel in (None, "email") and stage in ("hot", "contacted") and sequence == "A":
+        return "reviews"
+    return None
 
 
 def main(leads: list[dict] | None = None) -> list[dict]:
-    """Channel-aware Slack handoff.
-
-    investor_intro leads (hot/warm, seq A or B):
-      -> slack.post_intro_request(lead)   [skip cold email enforced in send.py]
-    email-channel hot leads (seq A, stage hot/contacted):
-      -> slack.post_review(lead)          [gated: channel != investor_intro]
-
-    No webhook -> all Slack calls return False (no-op). Leads unchanged.
-    """
+    """Log confirmed deliveries separately from failed or unconfigured webhooks."""
     if leads is None:
         leads = []
 
-    intro_requests = 0
-    reviews = 0
-
+    handlers = {"intro_requests": slack.post_intro_request, "reviews": slack.post_review}
+    counts = {"intro_requests": 0, "reviews": 0, "unconfirmed": 0}
     for lead in leads:
-        ch = lead.get("channel")
-        stage = lead.get("stage") or ""
-        seq = lead.get("sequence") or ""
-
-        # investor_intro: warm intro ask for hot/warm leads with sequence A or B
-        if ch == "investor_intro" and stage in {"hot", "warm", "contacted"} and seq in {"A", "B"}:
-            try:
-                slack.post_intro_request(lead)
-                intro_requests += 1
-            except Exception as exc:
-                lead.setdefault("_errors", []).append(f"handoff intro_request error: {exc}")
-
-        # email-channel hot leads: standard review alert (no double-Slack for intro leads)
-        elif seq == "A" and stage in {"hot", "contacted"} and ch != "investor_intro":
-            try:
-                slack.post_review(lead)
-                reviews += 1
-            except Exception as exc:
-                lead.setdefault("_errors", []).append(f"handoff slack error: {exc}")
+        action = action_for(lead)
+        if action:
+            confirmed = handlers[action](lead)
+            counts[action if confirmed else "unconfirmed"] += 1
 
     try:
-        log.log_stage("crm/handoff", {"intro_requests": intro_requests, "reviews": reviews})
+        log.log_stage("crm/handoff", counts)
     except Exception:
         pass
-
     return leads
 
 

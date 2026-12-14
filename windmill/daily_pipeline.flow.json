@@ -592,7 +592,7 @@
         "value": {
           "lock": "# workspace-dependencies-mode: manual\n# py: 3.12\nannotated-types==0.7.0\nanthropic==0.109.2\nanyio==4.14.0\ncertifi==2026.5.20\ncffi==2.0.0\ncryptography==49.0.0\ndistro==1.9.0\ndocstring-parser==0.18.0\nh11==0.16.0\nhttpcore==1.0.9\nhttpx==0.28.1\nidna==3.18\njiter==0.15.0\nmarkupsafe==3.0.3\npycparser==3.0\npydantic==2.13.4\npydantic-core==2.46.4\npython-http-client==3.3.7\nsendgrid==6.12.5\nsniffio==1.3.1\ntyping-extensions==4.15.0\ntyping-inspection==0.4.2\nwerkzeug==3.1.8",
           "type": "rawscript",
-          "content": "#requirements:\n#httpx\nfrom scripts.crm.lifecycle import main as run\n\ndef main(event: dict = None, mode: str = None):\n    # Follow-up re-injection is a batch (8am) concern. The real-time entries \u2014\n    # the webhook visitor (event) and the Unipile engagement poll (mode) \u2014 must\n    # not drag the whole follow-up queue into their send.\n    return [] if (event or mode) else run()\n",
+          "content": "#requirements:\n#httpx\nfrom scripts.crm.lifecycle import main as run\n\ndef main(event: dict = None, mode: str = None, funding_event: dict = None):\n    # Match the intake branch even for an empty webhook object.\n    if event is not None or funding_event is not None or mode:\n        return []\n    return run()\n",
           "language": "python3",
           "input_transforms": {
             "event": {
@@ -601,6 +601,10 @@
             },
             "mode": {
               "expr": "flow_input.mode",
+              "type": "javascript"
+            },
+            "funding_event": {
+              "expr": "flow_input.funding_event",
               "type": "javascript"
             }
           }
@@ -735,7 +739,7 @@
                   }
                 }
               ],
-              "summary": "Slack handoff (hot)",
+              "summary": "Slack handoff for investor introductions and hot email leads",
               "parallel": true,
               "skip_failure": true
             },

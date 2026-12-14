@@ -36,7 +36,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
-from scripts.common import config
+from scripts.common import config, outreach
 from scripts.common import supabase
 from scripts.common import log as common_log
 from scripts.common import instantly
@@ -285,7 +285,7 @@ def main(leads: list[dict] | None = None, reputation: dict | None = None) -> lis
             continue
 
         # Compliance gate (covers new + follow-up leads at the send chokepoint).
-        if lead.get("suppressed") or lead.get("_skip"):
+        if outreach.blocked(lead):
             lead.setdefault("_errors", []).append(
                 f"suppressed: {lead.get('_skip_reason') or 'suppressed'}"
             )
@@ -307,14 +307,17 @@ def main(leads: list[dict] | None = None, reputation: dict | None = None) -> lis
         if _crm_enabled():
             st = _db_send_state(email)
             if st and st.get("_lookup_failed"):
+                lead.update(_skip=True, _skip_reason="send_unverified")
                 lead.setdefault("_errors", []).append("send: state lookup failed — skip (fail closed)")
                 skipped += 1
                 continue
             if st and (st.get("outcome") or "").lower() in config.SUPPRESS_OUTCOMES:
+                lead.update(_skip=True, _skip_reason="terminal_outcome")
                 lead.setdefault("_errors", []).append("suppressed: terminal outcome")
                 skipped += 1
                 continue
             if st and not is_followup and _already_sent_or_inflight(st):
+                lead.update(_skip=True, _skip_reason="already_sent_or_inflight")
                 lead.setdefault("_errors", []).append("already sent/in-flight — skip (idempotent)")
                 lead["stage"] = "contacted"
                 skipped += 1

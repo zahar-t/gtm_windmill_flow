@@ -34,7 +34,7 @@ are visibly exercised end-to-end.
 """
 from __future__ import annotations
 
-from scripts.common import config, log
+from scripts.common import config, log, outreach
 from scripts.common import claude as _claude
 from scripts.common import node as _node
 from scripts.intake import linkedin_visitors, website_visitors, web_search, apify_cold
@@ -156,7 +156,8 @@ def main(demo: bool = False, icp_query: str = "", limit: int = 10) -> dict:
         # No LLM key -> personalize left bodies empty; inject synthetic copy so the
         # spam gate + send path are exercised. (One sample is intentionally spammy.)
         for l in leads:
-            if l.get("stage") in ("hot", "warm") and not l.get("email_body"):
+            if (l.get("stage") in ("hot", "warm") and not l.get("email_body")
+                    and outreach.should_draft_email(l)):
                 subj, body = _DEMO_COPY.get(l.get("company"), (None, None))
                 if body:
                     l["email_subject"], l["email_body"] = subj, body

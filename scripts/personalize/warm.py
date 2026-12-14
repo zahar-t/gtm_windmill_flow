@@ -8,7 +8,7 @@ sequence="B", never raises.
 """
 from __future__ import annotations
 
-from scripts.common import config, claude, log
+from scripts.common import config, claude, log, outreach
 from scripts.personalize import value
 
 
@@ -147,8 +147,11 @@ def main(leads: list[dict] | None = None) -> list[dict]:
         if lead.get("stage") != "warm":
             continue
 
-        # Mark sequence regardless of key availability (plan spec)
+        # Keep the sequence for the Slack handoff even if no email is due.
         lead["sequence"] = "B"
+
+        if not outreach.should_draft_email(lead):
+            continue
 
         if not claude.available():
             # Smoke / no-key path: set None fields, do not raise

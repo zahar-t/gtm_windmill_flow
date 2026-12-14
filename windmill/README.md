@@ -1,4 +1,18 @@
-# Windmill — feedback loop schedules
+# Windmill flows
+
+## Daily pipeline and real-time events
+
+Only the daily batch loads due follow-ups. A visitor webhook, funding webhook or poll processes its own intake. The Python wrappers in `daily_pipeline.flow.json` import the same modules as the local runner. Update the worker package together with the flow.
+
+For a qualified prospect with an investor relationship, the handoff asks for an introduction in Slack and skips email drafting. The `crm/handoff` log counts acknowledged introduction requests and reviews. An unconfigured webhook, timeout or rejected request increments `unconfirmed`. Check the channel before retrying an unconfirmed request. A separate flow replay can still post the same message.
+
+Run the routing and handoff checks locally with synthetic records and mocked services.
+
+```sh
+python -m pytest -q tests/nodes/test_windmill_triggers.py tests/nodes/test_handoff.py
+```
+
+## Feedback loop schedules
 
 Two scheduled jobs for the feedback scoring loop. **Both are separate from the
 daily 8am intake→send pipeline** and from each other — different cadences.

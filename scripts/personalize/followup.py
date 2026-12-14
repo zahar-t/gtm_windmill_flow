@@ -11,7 +11,7 @@ raises.
 """
 from __future__ import annotations
 
-from scripts.common import claude, log
+from scripts.common import claude, log, outreach
 
 # Reuse the shared Subject:-line parser from hot.py (single source of truth).
 from scripts.personalize.hot import _parse_output
@@ -62,7 +62,7 @@ def main(leads: list[dict] | None = None) -> list[dict]:
 
     drafted = 0
     for lead in leads:
-        if not lead.get("_followup"):
+        if not lead.get("_followup") or not outreach.should_draft_email(lead):
             continue
 
         step = lead.get("sequence_step") or 2
